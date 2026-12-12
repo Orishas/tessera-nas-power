@@ -25,7 +25,7 @@ struct Device {
   bool starting = false;   // a tap here started it (Starting)
 };
 
-// A state that is a state: not none, "unavailable" or "unknown".
+// Only explicit on/off and home/not_home states authorize power commands.
 bool is_known(const char *state);
 // A state that means the device is there: a ping or a switch that is on, a tracker that is home.
 bool is_running(const char *state);
@@ -33,11 +33,17 @@ bool is_running(const char *state);
 bool parse_number(const char *state, float &value);
 // A power in its sensor's unit as watts: mW, W, kW and MW; any other unit, or none, is taken as watts.
 float to_watts(float value, const char *unit);
+// Reject readings that cannot be represented after conversion to watts.
+bool read_power(const char *state, const char *unit, float &watts);
 // The power as shown: whole watts, never below zero.
 int shown_watts(float watts);
 
 // The kind of the control entity, NONE for none or another domain.
 Control control_kind(const char *entity);
+// Only an idle script or an available switch/helper can accept a command.
+enum class Readiness { UNAVAILABLE, BUSY, READY };
+Readiness readiness(Control kind, const char *state);
+bool can_confirm(const char *device_state, Control kind, const char *control_state);
 // The Home Assistant action that starts (`start`) or shuts down the device: a script is run for both, so it does the
 // right one itself; a switch is turned on and off. nullptr for NONE.
 const char *control_action(Control kind, bool start);

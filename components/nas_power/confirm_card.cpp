@@ -27,6 +27,8 @@ ConfirmCard::Key ConfirmCard::make_key(lv_obj_t *parent, int x, int width, const
 
 // The question over the middle of the room, the two keys under it: each half the width.
 void ConfirmCard::open(const tessera::CardContext &c) {
+  linked_ = c.tile >= 0;
+  allowed_ = false;
   control_ = roomy::text(std::string(c.entity ? c.entity : ""));
   const int gap = ui::px(12), lh = ui::line_height(Font::BODY_LARGE);
   question_ = ui::text(c.parent, Font::BODY_LARGE, theme::INK);
@@ -46,8 +48,10 @@ void ConfirmCard::open(const tessera::CardContext &c) {
 // The tile's data: the device went away while the question stood (someone else shut it down). The key would now run
 // the script on a device that is off, and start it.
 void ConfirmCard::on_state(JsonObjectConst data) {
-  const char *state = data["state"] | "";
-  if (*state != 0 && !is_running(state)) tessera::close_card();
+  // Standalone card previews have no live device. Never let them send an action.
+  allowed_ = linked_ && can_confirm(data["state"] | "", control_kind(control_.c_str()),
+                                    data["entities"]["control"]["state"] | "");
+  if (linked_ && !allowed_) tessera::close_card();
 }
 
 void ConfirmCard::paint() {
@@ -67,7 +71,7 @@ void ConfirmCard::on_tap() {
     tessera::close_card();
     return;
   }
-  if (!hit(shutdown_)) return;   // between the two
+  if (!allowed_ || !hit(shutdown_)) return;
   const std::string control = roomy::plain(control_);
   const char *action = control_action(control_kind(control.c_str()), false);
   if (action == nullptr) return;

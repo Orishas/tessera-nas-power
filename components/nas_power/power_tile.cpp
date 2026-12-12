@@ -16,6 +16,7 @@ void PowerTile::create(const tessera::TileContext &c) {
   entity_ = roomy::text(std::string(c.entity ? c.entity : ""));
   own_name_ = roomy::text(std::string(c.name ? c.name : ""));
   control_ = roomy::text(std::string(c.options["control"] | ""));
+  kind_ = control_kind(control_.c_str());
   has_power_ = (c.options["power"] | "")[0] != 0;
   device_.idle_w = c.options["idle"] | 5.0f;
 
@@ -65,11 +66,13 @@ void PowerTile::on_state(JsonObjectConst data) {
   device_.on = is_running(state);
   name_ = roomy::text(std::string(data["name"] | ""));
   JsonObjectConst power = data["entities"]["power"], control = data["entities"]["control"];
-  float value = 0;
-  device_.has_watts = has_power_ && parse_number(power["state"] | "", value);
-  device_.watts = to_watts(value, power["attributes"]["unit_of_measurement"] | "W");
-  // A script is "on" while it runs; a switch that is on is the device itself, not something on its way.
-  device_.busy = control_kind(control_.c_str()) == Control::SCRIPT && is_running(control["state"] | "");
+  device_.has_watts = has_power_ && read_power(power["state"] | "", power["attributes"]["unit_of_measurement"] | "W",
+                                               device_.watts);
+  const Readiness ready = readiness(kind_, control["state"] | "");
+  device_.busy = ready == Readiness::BUSY;
+  can_act_ = !entity_.empty() && ready == Readiness::READY;
+  // A brief online report can arrive and disappear between ticks.
+  device_.starting = starting_.active(esphome::millis(), device_.on);
   paint();
 }
 
@@ -127,16 +130,14 @@ void PowerTile::paint() {
 
 // Off: start it. Running: ask first, on the card. On its way: nothing, a second start or stop would only confuse it.
 void PowerTile::on_tap() {
-  const std::string control = roomy::plain(control_);
-  const Control kind = control_kind(control.c_str());
-  switch (tap(device_, !entity_.empty() && kind != Control::NONE)) {
+  switch (tap(device_, can_act_)) {
     case Tap::NONE:
       return;
     case Tap::ASK:
-      tessera::open_card(plugin_->plugin_id(), "confirm", control, tile_, title());
+      tessera::open_card(plugin_->plugin_id(), "confirm", roomy::plain(control_), tile_, title());
       return;
     case Tap::START:
-      if (!tessera::action(control_action(kind, true), control)) return;
+      if (!tessera::action(control_action(kind_, true), roomy::plain(control_))) return;
       starting_.begin(esphome::millis());
       device_.starting = true;
       lit_ = true;

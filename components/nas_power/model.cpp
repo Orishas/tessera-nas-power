@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <climits>
 #include <cstring>
 
 namespace esphome::nas_power {
@@ -10,7 +11,7 @@ static bool is(const char *text, const char *word) { return strcmp(text, word) =
 static bool starts_with(const char *text, const char *prefix) { return strncmp(text, prefix, strlen(prefix)) == 0; }
 
 bool is_known(const char *state) {
-  return state != nullptr && *state != 0 && !is(state, "unavailable") && !is(state, "unknown");
+  return state && (is_running(state) || is(state, "off") || is(state, "not_home"));
 }
 
 bool is_running(const char *state) { return state != nullptr && (is(state, "on") || is(state, "home")); }
@@ -32,14 +33,39 @@ float to_watts(float value, const char *unit) {
   return value;
 }
 
-int shown_watts(float watts) { return watts <= 0 ? 0 : int(std::lround(watts)); }
+bool read_power(const char *state, const char *unit, float &watts) {
+  float value;
+  if (!parse_number(state, value)) return false;
+  const float converted = to_watts(value, unit);
+  if (!std::isfinite(converted) || converted >= float(INT_MAX)) return false;
+  watts = converted;
+  return true;
+}
+
+int shown_watts(float watts) {
+  if (!(watts > 0)) return 0;
+  return watts >= float(INT_MAX) ? INT_MAX : int(std::lround(watts));
+}
 
 Control control_kind(const char *entity) {
-  if (entity == nullptr) return Control::NONE;
+  if (!entity) return Control::NONE;
+  const char *id = strchr(entity, '.');
+  if (!id) return Control::NONE;
+  ++id;
+  if (!*id || id[strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789_")] != 0) return Control::NONE;
   if (starts_with(entity, "script.")) return Control::SCRIPT;
   if (starts_with(entity, "switch.")) return Control::SWITCH;
   if (starts_with(entity, "input_boolean.")) return Control::INPUT_BOOLEAN;
   return Control::NONE;
+}
+
+Readiness readiness(Control kind, const char *state) {
+  if (kind == Control::NONE || !state || (!is(state, "on") && !is(state, "off"))) return Readiness::UNAVAILABLE;
+  return kind == Control::SCRIPT && is(state, "on") ? Readiness::BUSY : Readiness::READY;
+}
+
+bool can_confirm(const char *device_state, Control kind, const char *control_state) {
+  return is_running(device_state) && readiness(kind, control_state) == Readiness::READY;
 }
 
 const char *control_action(Control kind, bool start) {

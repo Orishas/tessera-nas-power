@@ -23,6 +23,7 @@ class ConfirmCard : public tessera::Card {
 
   const tessera::Plugin *plugin_;
   tessera::Text control_;   // the script or switch that shuts the device down
+  bool linked_ = false, allowed_ = false;
   int keys_y_ = 0, key_h_ = 0;
   lv_obj_t *question_{};
   Key cancel_, shutdown_;

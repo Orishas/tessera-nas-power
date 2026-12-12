@@ -1,6 +1,8 @@
 // Host tests of the model: sh tests/run.sh
 #include "model.h"
+#include <climits>
 #include <cstdio>
+#include <initializer_list>
 #include <cstdlib>
 #include <cstring>
 
@@ -42,6 +44,9 @@ static void test_states() {
   CHECK(!is_running(""));
   CHECK(!is_running(nullptr));
 
+  CHECK(!is_known("Office"));
+  CHECK(!is_known(" ON "));
+  CHECK(is_known("home"));
   CHECK(is_known("on"));
   CHECK(is_known("off"));
   CHECK(is_known("not_home"));
@@ -70,6 +75,12 @@ static void test_power() {
   CHECK(to_watts(42, nullptr) == 42);
   CHECK(to_watts(42, "VA") == 42);
 
+  CHECK(read_power("0.042", "kW", w) && shown_watts(w) == 42);
+  CHECK(read_power("5000", "mW", w) && w == 5);
+  CHECK(!read_power("1e35", "MW", w));  // finite input, infinite after conversion
+  CHECK(!read_power("3000", "MW", w));  // beyond the integer display range
+  CHECK(!read_power("unavailable", "W", w));
+  CHECK(shown_watts(1e30f) == INT_MAX);
   CHECK(shown_watts(42.4f) == 42);
   CHECK(shown_watts(42.5f) == 43);
   CHECK(shown_watts(0.2f) == 0);
@@ -81,6 +92,9 @@ static void test_control() {
   CHECK(control_kind("switch.server") == Control::SWITCH);
   CHECK(control_kind("input_boolean.nas") == Control::INPUT_BOOLEAN);
   CHECK(control_kind("light.lamp") == Control::NONE);
+  CHECK(control_kind("script.") == Control::NONE);
+  CHECK(control_kind("switch.one,switch.two") == Control::NONE);
+  CHECK(control_kind("switch.nas_01") == Control::SWITCH);
   CHECK(control_kind("script") == Control::NONE);
   CHECK(control_kind("") == Control::NONE);
   CHECK(control_kind(nullptr) == Control::NONE);
@@ -94,6 +108,29 @@ static void test_control() {
   CHECK(strcmp(control_action(Control::INPUT_BOOLEAN, false), "input_boolean.turn_off") == 0);
   CHECK(control_action(Control::NONE, true) == nullptr);
   CHECK(control_action(Control::NONE, false) == nullptr);
+}
+
+static void test_confirmation() {
+  // The card was opened while the NAS answered and its script was idle.
+  CHECK(can_confirm("on", Control::SCRIPT, "off"));
+  CHECK(can_confirm("home", Control::SCRIPT, "off"));
+  CHECK(readiness(Control::SCRIPT, "on") == Readiness::BUSY);
+  CHECK(!can_confirm("on", Control::SCRIPT, "on"));
+  CHECK(!can_confirm("on", Control::NONE, "off"));
+  CHECK(!can_confirm(nullptr, Control::SCRIPT, "off"));
+  CHECK(!can_confirm("on", Control::SCRIPT, nullptr));
+  for (const char *state : {"off", "not_home", "Office", "unknown", "unavailable", ""})
+    CHECK(!can_confirm(state, Control::SCRIPT, "off"));
+  for (Control kind : {Control::SCRIPT, Control::SWITCH, Control::INPUT_BOOLEAN}) {
+    CHECK(readiness(kind, "off") == Readiness::READY);
+    for (const char *state : {"", "unknown", "unavailable", "home"}) {
+      CHECK(readiness(kind, state) == Readiness::UNAVAILABLE);
+      CHECK(!can_confirm("on", kind, state));
+    }
+  }
+  // A switch being on does not mean a script is running.
+  CHECK(can_confirm("on", Control::SWITCH, "on"));
+  CHECK(can_confirm("on", Control::INPUT_BOOLEAN, "on"));
 }
 
 static void test_phase() {
@@ -205,6 +242,7 @@ int main() {
   test_states();
   test_power();
   test_control();
+  test_confirmation();
   test_phase();
   test_tap();
   test_starting();

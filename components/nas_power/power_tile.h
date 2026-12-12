@@ -27,6 +27,8 @@ class PowerTile : public tessera::Tile {
   int text_x_ = 0, top_ = 0;   // where the name starts: its left edge and its line
   tessera::Text entity_, control_, own_name_, name_;
   bool has_power_ = false;     // a power sensor is chosen
+  Control kind_ = Control::NONE;
+  bool can_act_ = false;
   Device device_;
   Starting starting_;
   Phase shown_ = Phase::UNKNOWN;
