@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 - 2026-12-12
+- Ignore taps for unexpected device states or missing, unavailable or busy controls.
+- Dismiss a pending shutdown if the control becomes unavailable or the script starts elsewhere.
+- Clear the startup timer on the first online report, even between ticks. Skip out-of-range power readings.
+
 ## 0.3.0 - 2026-11-17
 - The list for **Power** shows the power sensors first, with a key for every sensor.
 - Needs Tessera 0.4.98 or later (plugin API 0.26).

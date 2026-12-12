@@ -34,7 +34,10 @@ down, a tap does nothing.
   for that moment.
 - Without a power sensor the tile knows "Starting" only from a tap on itself, for at most five minutes.
 - While the script runs, a tap does nothing: a script may still wait to cut the power after the device went off.
-- The question closes by itself when the device stops answering while it stands.
+- Only `off` or `not_home` permits a start; only `on` or `home` permits a shutdown question. Other device states
+  (including a tracker in a named zone) show Unavailable.
+- The control must report `on` or `off`. If it becomes unavailable, the script starts elsewhere, or the device stops
+  answering, the shutdown question closes. A standalone card without a linked tile cannot send a command.
 - The power shows in watts, whatever the sensor's unit (mW, W, kW or MW).
 - The tile is 1x1 or 2x1.
 - The NAS icon is the plugin's own, since Tessera's icon set has none: `tools/make_icon.py` draws the shape of "nas"
